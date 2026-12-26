@@ -26,7 +26,7 @@ function startGame(words) {
       // конечная игра: заранее собираем очередь из всех карточек
       this.queue = set.finite ? Phaser.Utils.Array.Shuffle(words.flatMap(w => Array(w.count || 1).fill(w))) : null;
       if (this.textures.exists('bg')) this.add.image(640, 360, 'bg').setDisplaySize(1280, 720);
-      this.scoreText = this.add.text(20, 20, 'Очки: 0', { fontSize: '32px', color: '#ffffff' });
+      this.scoreText = this.add.text(20, 20, 'Очки: 0', { fontSize: '32px', color: '#000000ff' });
 
       const x = 640, y = 640;
       this.hero = this.textures.exists('hero1') ? this.add.image(x, y, 'hero1')
