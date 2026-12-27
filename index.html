@@ -28,6 +28,9 @@ body.playing header{display:none}
 body.playing{background:#4a5519}
 body.playing #screen-game{display:flex;flex-direction:column;height:100vh;box-sizing:border-box;margin:0;padding:0}
 #back-btn{position:absolute;top:6px;left:50%;transform:translateX(-50%);margin:0;padding:6px 14px;font-size:1rem;z-index:2;border-color:#c1cd6b}
+#back-btn{left:calc(50% - 65px)}
+#pause-btn{position:absolute;top:6px;left:calc(50% + 65px);transform:translateX(-50%);margin:0;padding:6px 14px;font-size:1rem;z-index:2;border-color:#c1cd6b}
+#screen-game.paused canvas{opacity:.4}
 #voice-test{color:#fff;padding-top:44px}
 #voice-test p{margin:4px}
 #game-container{width:100%;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -113,6 +116,7 @@ addEventListener('error', e => {
 </section>
 
 <section id="screen-game" class="screen">
+  <button id="pause-btn">Пауза</button>
   <button id="back-btn">В меню</button>
   <div id="voice-test" style="display:none">
     <p id="voice-status" role="status"></p>

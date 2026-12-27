@@ -85,7 +85,7 @@ function startGame(words) {
     }
 
     catchItem(item) {
-      if (!this.items.includes(item)) return;
+      if (this.scene.isPaused() || !this.items.includes(item)) return;
       this.score += item.info.good ? 1 : -1;
       this.scoreText.setText('Очки: ' + this.score);
       this.items = this.items.filter(i => i !== item);
@@ -181,7 +181,7 @@ function startGame(words) {
     }
 
     catchItem(gate) {
-      if (!this.items.includes(gate)) return;
+      if (this.scene.isPaused() || !this.items.includes(gate)) return;
       const good = gate.info.good;
       this.score += good ? 1 : -1;
       this.scoreText.setText('Очки: ' + this.score);
@@ -225,7 +225,32 @@ function startGame(words) {
   if (mode === 'voice') startVoice(words.map(w => w.text).filter(Boolean));
 }
 
+// Пауза: кнопка в игре или пробел на компьютере
+function setPause(on) {
+  document.getElementById('pause-btn').textContent = on ? 'Продолжить' : 'Пауза';
+  document.getElementById('screen-game').classList.toggle('paused', on);
+}
+
+function togglePause() {
+  const scene = phaserGame && phaserGame.scene.scenes[0];
+  if (!scene || scene.over) return;
+  const pause = !scene.scene.isPaused();
+  if (pause) scene.scene.pause(); else scene.scene.resume();
+  setPause(pause);
+}
+
+document.getElementById('pause-btn').addEventListener('click', e => {
+  e.currentTarget.blur();
+  togglePause();
+});
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || !phaserGame) return;
+  e.preventDefault(); // чтобы пробел не нажимал другие кнопки и не прокручивал страницу
+  if (!e.repeat) togglePause();
+});
+
 function stopGame() {
+  setPause(false);
   stopVoice();
   if (phaserGame) {
     phaserGame.destroy(true);
