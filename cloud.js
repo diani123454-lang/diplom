@@ -2,6 +2,7 @@
 const db = supabase.createClient('https://trhsifwvwsokeujohaqv.supabase.co', 'sb_publishable_J-lav8viVHPu-tu8YUlM8g_frVnzzet');
 const el = id => document.getElementById(id);
 let rows = [];
+let editing = null; // {code, key, settings}, когда меняем готовую игру
 
 // Уменьшаем картинку. JPEG на белом фоне, PNG сохраняет прозрачность.
 async function shrink(file, max = 300, type = 'image/jpeg') {
@@ -33,24 +34,25 @@ let endings = [];
 const finite = () => el('finite').value === '1';
 
 // Одна карточка: с картинкой или только с текстом
-function addRow(blob) {
+function addRow(blob, url) {
   if (rows.length >= 20) return say('Можно не больше 20 карточек.');
   const box = make('div', { className: 'row' });
   box.style.flexDirection = 'column';
-  const word = make('input', { placeholder: blob ? 'Подпись (слово)' : 'Текст' });
+  const word = make('input', { placeholder: blob || url ? 'Подпись (слово)' : 'Текст' });
   const good = make('input', { type: 'checkbox', checked: true });
   const show = make('input', { type: 'checkbox', checked: true });
   const count = make('input', { type: 'number', min: 1, max: 20, value: 1 });
   const countLabel = labeled('Сколько раз падает', count);
   countLabel.className = 'count';
   countLabel.hidden = !finite();
-  const row = { blob, word, good, show, count };
-  if (blob) box.append(make('img', { src: URL.createObjectURL(blob), height: 70 }));
+  const row = { blob, url, word, good, show, count };
+  if (blob || url) box.append(make('img', { src: url || URL.createObjectURL(blob), height: 70 }));
   box.append(word, labeled('ловить', good));
-  if (blob) box.append(labeled('показывать подпись', show));
+  if (blob || url) box.append(labeled('показывать подпись', show));
   box.append(countLabel, make('button', { textContent: '✕', onclick: () => { box.remove(); rows = rows.filter(r => r !== row); } }));
   el('rows').append(box);
   rows.push(row);
+  return row;
 }
 
 async function openImage(file, max, type) {
@@ -70,19 +72,75 @@ el('finite').addEventListener('change', () => {
   el('endings').hidden = !finite();
   document.querySelectorAll('.count').forEach(c => c.hidden = !finite());
 });
-el('add-result').addEventListener('click', () => {
+function addResult(saved = {}) {
   if (endings.length >= 5) return;
   const box = make('div', { className: 'row' });
-  const min = make('input', { type: 'number', value: 0 });
-  const text = make('input', { placeholder: 'Текст итога', maxLength: 100 });
+  const min = make('input', { type: 'number', value: saved.min || 0 });
+  const text = make('input', { placeholder: 'Текст итога', maxLength: 100, value: saved.text || '' });
   const file = make('input', { type: 'file', accept: 'image/*' });
-  const ending = { min, text, file };
+  const ending = { min, text, file, url: saved.url || null };
+  if (saved.url) box.append(make('img', { src: saved.url, height: 70 }));
   box.append(labeled('От скольких очков', min), text, file,
     make('button', { textContent: '✕', onclick: () => { box.remove(); endings = endings.filter(x => x !== ending); } }));
   el('results').append(box);
   endings.push(ending);
-});
+}
+el('add-result').addEventListener('click', () => addResult());
 
+// «Распознавание голоса» нужно только при управлении голосом
+const showExact = () => el('exact-row').hidden = el('mode').value !== 'voice';
+el('mode').addEventListener('change', showExact);
+
+const SELECTS = { gametype: 'game', mode: 'mode', speed: 'speed', picsize: 'picsize', textsize: 'textsize', textcolor: 'textColor', stroke: 'stroke' };
+
+function resetEditor() {
+  editing = null;
+  rows = [];
+  endings = [];
+  el('rows').replaceChildren();
+  el('results').replaceChildren();
+  for (const id of ['title', 'bg', 'hero1', 'hero2']) el(id).value = '';
+  for (const id of [...Object.keys(SELECTS), 'finite', 'exact']) {
+    const options = [...el(id).options];
+    el(id).value = (options.find(o => o.defaultSelected) || options[0]).value;
+  }
+  el('listen').value = el('listen').defaultValue;
+  el('publish').textContent = 'Опубликовать';
+  el('result').textContent = '';
+  el('play-now').hidden = true;
+  el('endings').hidden = true;
+  showExact();
+}
+el('btn-create').addEventListener('click', () => { if (editing) resetEditor(); });
+
+// Открываем редактор с тем, что уже есть в игре
+function editGame(g, key) {
+  resetEditor();
+  const set = g.items[0].settings || {};
+  editing = { code: g.code, key, settings: set };
+  el('title').value = g.title;
+  for (const [id, name] of Object.entries(SELECTS)) if (set[name] !== undefined) el(id).value = set[name];
+  el('finite').value = set.finite ? '1' : '';
+  el('exact').value = set.exact ? '1' : '';
+  if (set.listenText) el('listen').value = set.listenText;
+  el('endings').hidden = !set.finite;
+  for (const item of g.items) {
+    const row = addRow(null, item.url);
+    row.word.value = item.text || '';
+    row.good.checked = item.good;
+    row.show.checked = item.show !== false;
+    row.count.value = item.count || 1;
+  }
+  (set.results || []).forEach(addResult);
+  showExact();
+  el('publish').textContent = 'Сохранить изменения';
+  el('rules').hidden = true;
+  el('editor').hidden = false;
+  showScreen('create');
+}
+
+// Секретный код игры: 8 случайных букв и цифр без похожих (0/O, 1/I)
+const newKey = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
 const pick = s => s[Math.floor(Math.random() * s.length)];
 const newCode = () => [0, 1, 2].map(() => pick('ABCDEFGHKLMNPRSTUXYZ')).join('') + '-' + (100 + Math.floor(Math.random() * 900));
 
@@ -91,25 +149,34 @@ el('publish').addEventListener('click', async () => {
   const words = rows.map(r => r.word.value.trim().toLowerCase());
   if (!title) return say('Напишите название игры.');
   if (!rows.length) return say('Добавьте картинки или текст.');
-  if (rows.some((r, i) => !r.blob && !words[i])) return say('Заполните все текстовые карточки.');
+  if (rows.some((r, i) => !r.blob && !r.url && !words[i])) return say('Заполните все текстовые карточки.');
   if (!rows.some(r => r.good.checked)) return say('Отметьте хотя бы одну картинку «ловить».');
   const voice = el('mode').value === 'voice';
   if (voice && rows.some((r, i) => r.good.checked && !/^[а-яё]+$/.test(words[i]))) {
     return say('Для голоса под каждой картинкой «ловить» нужно одно русское слово.');
   }
+  const runner = el('gametype').value === 'runner';
+  if (runner && !rows.some(r => !r.good.checked)) return say('Для бегуна нужна хотя бы одна неправильная карточка (без галочки «ловить»).');
+  if (runner && voice && words.some(w => !/^[а-яё]+$/.test(w))) return say('Для голоса в бегуне нужно одно русское слово у каждой карточки.');
   el('play-now').hidden = true;
   el('publish').disabled = true;
   say('Публикую…');
   try {
     const settings = {
+      game: el('gametype').value,
       mode: el('mode').value,
       exact: el('exact').value === '1',
       speed: Number(el('speed').value),
       picsize: Number(el('picsize').value),
       textsize: Number(el('textsize').value),
       finite: finite(),
-      listenText: el('listen').value.trim()
+      listenText: el('listen').value.trim(),
+      textColor: el('textcolor').value,
+      stroke: el('stroke').value
     };
+    for (const key of ['bg', 'hero1', 'hero2']) {
+      if (editing && editing.settings[key]) settings[key] = editing.settings[key];
+    }
     if (el('bg').files[0]) settings.bg = await upload(await shrink(el('bg').files[0], 1280));
     for (const key of ['hero1', 'hero2']) {
       if (el(key).files[0]) settings[key] = await upload(await shrink(el(key).files[0], 300, 'image/png'));
@@ -118,30 +185,31 @@ el('publish').addEventListener('click', async () => {
     for (const r of finite() ? endings : []) {
       const file = r.file.files[0];
       settings.results.push({ min: Number(r.min.value), text: r.text.value.trim(),
-        url: file ? await upload(await openImage(file, 800, 'image/png')) : null });
+        url: file ? await upload(await openImage(file, 800, 'image/png')) : r.url });
     }
     const items = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       items.push({ text: words[i], good: r.good.checked, show: r.show.checked,
         count: Math.min(20, Math.max(1, Number(r.count.value) || 1)),
-        url: r.blob ? await upload(r.blob) : null });
+        url: r.blob ? await upload(r.blob) : r.url || null });
     }
     items[0].settings = settings;
-    const code = newCode();
-    const key = crypto.randomUUID();
-    let { error } = await db.rpc('publish_game', { p_code: code, p_title: title, p_items: items, p_key: key });
-    const noSql = error && error.code === 'PGRST202'; // setup.sql ещё не выполнен
-    if (noSql) ({ error } = await db.from('games').insert({ code, title, items }));
-    if (error) throw error;
-    if (!noSql) saveKey(code, key);
-    say('Игра «' + title + '» опубликована!' + (noSql ? '. Удаление не настроено: выполните setup.sql.' : ''));
-    endings = [];
-    el('results').replaceChildren();
-    // очищаем редактор, чтобы случайно не опубликовать дважды
-    rows = [];
-    el('rows').replaceChildren();
-    for (const id of ['title', 'bg', 'hero1', 'hero2']) el(id).value = '';
+    let message;
+    if (editing) {
+      const { data, error } = await db.rpc('update_game', { p_code: editing.code, p_key: editing.key, p_title: title, p_items: items });
+      if (error) throw error;
+      if (!data) throw new Error('не удалось сохранить, проверьте код');
+      message = 'Изменения в игре «' + title + '» сохранены.';
+    } else {
+      const code = newCode();
+      const key = newKey();
+      const { error } = await db.rpc('publish_game', { p_code: code, p_title: title, p_items: items, p_key: key });
+      if (error) throw error;
+      message = 'Игра «' + title + '» опубликована! Код: ' + key + ' (запишите и никому не показывайте)';
+    }
+    resetEditor(); // очищаем, чтобы случайно не опубликовать дважды
+    say(message);
     el('play-now').hidden = false;
     el('play-now').onclick = () => playGame(items);
   } catch (e) {
@@ -150,14 +218,6 @@ el('publish').addEventListener('click', async () => {
   }
   el('publish').disabled = false;
 });
-
-// Ключи удаления хранятся только в браузере автора игры
-function getKeys() {
-  try { return JSON.parse(localStorage.getItem('gameKeys')) || {}; } catch (e) { return {}; }
-}
-function saveKey(code, key) {
-  try { localStorage.setItem('gameKeys', JSON.stringify({ ...getKeys(), [code]: key })); } catch (e) {}
-}
 
 // Список всех игр, новые сверху
 
@@ -173,17 +233,34 @@ function gameRow(g) {
   row.className = 'row';
   row.append(button('▶ ' + g.title, () => playGame(g.items)),
     button('Пожаловаться', () => report(g)),
-    button('Удалить', () => deleteGame(g)));
+    button('Удалить', () => deleteGame(g)),
+    button('Изменить', () => askEdit(g)));
   return row;
 }
 
-// Создатель удаляет сразу (ключ в его браузере), остальным нужен пароль администратора
+// Для изменения и удаления нужен код игры или пароль администратора
+function askKey() {
+  return (prompt('Введите код игры (или пароль администратора):') || '').trim();
+}
+function dbError(error) {
+  alert(error.code === 'PGRST202' ? 'Сначала выполните setup.sql и update.sql в Supabase.' : 'Ошибка: ' + error.message);
+}
+
+async function askEdit(g) {
+  const key = askKey();
+  if (!key) return;
+  const { data, error } = await db.rpc('check_key', { p_code: g.code, p_key: key });
+  if (error) return dbError(error);
+  if (!data) return alert('Неверный код.');
+  editGame(g, key);
+}
+
 async function deleteGame(g) {
-  const key = getKeys()[g.code] || prompt('Удалить может только создатель или администратор. Пароль:');
+  const key = askKey();
   if (!key || !confirm('Удалить игру «' + g.title + '» навсегда?')) return;
   const { data, error } = await db.rpc('delete_game', { p_code: g.code, p_key: key });
-  if (error) return alert(error.code === 'PGRST202' ? 'Сначала выполните setup.sql в Supabase.' : 'Ошибка: ' + error.message);
-  if (!data) return alert('Не удалено: неверный пароль.');
+  if (error) return dbError(error);
+  if (!data) return alert('Не удалено: неверный код.');
   el('feed').replaceChildren();
   loadFeed();
 }

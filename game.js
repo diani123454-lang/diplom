@@ -8,6 +8,11 @@ function startGame(words) {
   const ps = set.picsize || 1, ts = set.textsize || 1;
   window.voiceExact = !!set.exact;
   window.listenText = set.listenText;
+  // РАЗМЕР ПЕРСОНАЖА в пикселях: меняйте эти два числа
+  const HERO_SIZE = set.game === 'runner' ? 300 : 160;
+  const textColor = set.textColor || '#ffffff';
+  const stroke = set.stroke === undefined ? '#000000' : set.stroke;
+  const outline = label => stroke ? label.setStroke(stroke, 7) : label;
 
   class CatchScene extends Phaser.Scene {
     preload() {
@@ -26,7 +31,7 @@ function startGame(words) {
       // конечная игра: заранее собираем очередь из всех карточек
       this.queue = set.finite ? Phaser.Utils.Array.Shuffle(words.flatMap(w => Array(w.count || 1).fill(w))) : null;
       if (this.textures.exists('bg')) this.add.image(640, 360, 'bg').setDisplaySize(1280, 720);
-      this.scoreText = this.add.text(20, 20, 'Очки: 0', { fontSize: '32px', color: '#000000ff' });
+      this.scoreText = this.add.text(20, 20, 'Очки: 0', { fontSize: '32px', color: '#000000' });
 
       const x = 640, y = 640;
       this.hero = this.textures.exists('hero1') ? this.add.image(x, y, 'hero1')
@@ -51,20 +56,20 @@ function startGame(words) {
     fitHero(key) {
       if (!this.textures.exists('hero1')) return;
       if (this.textures.exists(key)) this.hero.setTexture(key);
-      this.hero.setScale(Math.min(160 / this.hero.width, 160 / this.hero.height));
+      this.hero.setScale(Math.min(HERO_SIZE / this.hero.width, HERO_SIZE / this.hero.height));
     }
 
     spawn() {
       if (this.queue && !this.queue.length) return;
       const info = this.queue ? this.queue.pop() : Phaser.Utils.Array.GetRandom(words);
       const text = !info.url || info.show !== false ? info.text : '';
-      const label = this.add.text(0, 0, text, { fontSize: Math.round(30 * ts) + 'px', color: '#ffffff',
+      const label = this.add.text(0, 0, text, { fontSize: Math.round(30 * ts) + 'px', color: textColor,
         align: 'center', wordWrap: { width: 360 * ts } }).setOrigin(0.5);
       const picH = info.url ? 95 * ps : 0;
       const textH = text ? label.height : 0;
       const w = Math.max(info.url ? 170 * ps : 150, label.width + 30);
       const h = picH + textH + 24;
-      label.setStroke('#151a0c', 7); // обводка, чтобы текст читался на любом фоне
+      outline(label);
       const parts = [label];
       if (info.url) {
         const pic = this.add.image(0, -textH / 2, info.url);
@@ -128,6 +133,84 @@ function startGame(words) {
     }
   }
 
+  // Вторая игра: персонаж бежит и выбирает одни из двух ворот.
+  // Всё остальное (настройки, фон, персонаж, итоги) берётся из первой игры.
+  class RunScene extends CatchScene {
+    create() {
+      super.create();
+      const good = words.filter(w => w.good);
+      if (this.queue) this.queue = Phaser.Utils.Array.Shuffle(good.flatMap(w => Array(w.count || 1).fill(w)));
+      if (!this.textures.exists('bg')) this.add.polygon(0, 0, [540, 0, 740, 0, 1180, 720, 100, 720], 0xb9c0c8).setOrigin(0).setDepth(-1);
+      this.hero.setY(560);
+      if (!this.textures.exists('hero1')) this.hero.setText('🏃').setFontSize(HERO_SIZE * 0.7);
+      // покачивание, будто бежит
+      this.tweens.add({ targets: this.hero, y: 545, angle: { from: -5, to: 5 }, duration: 220, yoyo: true, repeat: -1 });
+      this.spawn();
+    }
+
+    spawn() {
+      if (this.over || this.items.length || (this.queue && !this.queue.length)) return;
+      const pick = Phaser.Utils.Array.GetRandom;
+      const right = this.queue ? this.queue.pop() : pick(words.filter(w => w.good));
+      const wrong = pick(words.filter(w => !w.good));
+      const pair = Phaser.Utils.Array.Shuffle([right, wrong]);
+      this.tweens.add({ targets: this.hero, x: 640, duration: 250 });
+      this.items = pair.map((info, i) => this.gate(info, i ? 900 : 380));
+    }
+
+    gate(info, x) {
+      const text = !info.url || info.show !== false ? info.text : '';
+      const label = this.add.text(0, 0, text, { fontSize: Math.round(34 * ts) + 'px', color: textColor,
+        align: 'center', wordWrap: { width: 420 } }).setOrigin(0.5);
+      outline(label);
+      const picH = info.url ? Math.min(130 * ps, 210) : 0;
+      const textH = text ? label.height : 0;
+      const w = 440, h = Math.max(180, picH + textH + 30);
+      // обе рамки одинаковые, чтобы цвет не подсказывал ответ
+      const parts = [this.add.rectangle(0, 0, w, h, 0xffffff, 0.35).setStrokeStyle(8, 0x26300a), label];
+      if (info.url) {
+        const pic = this.add.image(0, -textH / 2, info.url);
+        pic.setScale(Math.min(400 / pic.width, picH / pic.height));
+        parts.push(pic);
+        label.setY(h / 2 - textH / 2 - 8);
+      }
+      const gate = this.add.container(x, h / 4, parts).setSize(w, h).setScale(0.5);
+      gate.info = info;
+      if (mode === 'mouse') gate.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.catchItem(gate));
+      return gate;
+    }
+
+    catchItem(gate) {
+      if (!this.items.includes(gate)) return;
+      const good = gate.info.good;
+      this.score += good ? 1 : -1;
+      this.scoreText.setText('Очки: ' + this.score);
+      const gates = this.items;
+      this.items = [];
+      this.fitHero('hero2');
+      this.time.delayedCall(500, () => this.fitHero('hero1'));
+      this.tweens.add({ targets: this.hero, x: gate.x, duration: 250 });
+      const mark = this.add.text(gate.x, gate.y, good ? '✔ +1' : '✘ -1', { fontSize: '72px', color: '#ffffff' })
+        .setOrigin(0.5).setStroke(good ? '#1e7a34' : '#b3261e', 12).setDepth(1);
+      gates.forEach(g => { g.disableInteractive(); this.tweens.add({ targets: g, alpha: 0, duration: 400, onComplete: () => g.destroy() }); });
+      this.time.delayedCall(700, () => mark.destroy());
+    }
+
+    update(time, delta) {
+      if (this.over) return;
+      for (const g of this.items) {
+        g.y += this.speed * delta / 1000;
+        g.setScale(Phaser.Math.Clamp(0.5 + g.y / 900, 0.5, 1)); // ворота приближаются
+      }
+      // добежал и не выбрал: очки не меняются
+      if (this.items.length && this.items[0].y > 440) {
+        this.items.forEach(g => g.destroy());
+        this.items = [];
+      }
+      if (this.queue && !this.queue.length && !this.items.length) this.finish();
+    }
+  }
+
   phaserGame = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game-container',
@@ -136,7 +219,7 @@ function startGame(words) {
     backgroundColor: '#4a5519',
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.NO_CENTER },
     loader: { crossOrigin: 'anonymous' },
-    scene: CatchScene
+    scene: set.game === 'runner' ? RunScene : CatchScene
   });
 
   if (mode === 'voice') startVoice(words.map(w => w.text).filter(Boolean));

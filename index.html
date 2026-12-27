@@ -70,30 +70,37 @@ addEventListener('error', e => {
     <h3>Правила</h3>
     <p>Не загружайте фото детей и личные данные.</p>
     <p>Без грубых, страшных и взрослых материалов.</p>
-    <p>Игру по ссылке или из списка может открыть любой.</p>
+    <p>Игру из списка может открыть любой.</p>
+    <p>После публикации вы получите код для изменения и удаления игры. Запишите его и не показывайте посторонним.</p>
     <p><label><input type="checkbox" id="agree"> Я ознакомился с правилами</label></p>
     <button id="agree-ok" disabled>Продолжить</button>
     <button id="rules-back">В меню</button>
   </div>
   <div id="editor" hidden>
+  <p><label>Какую игру создать <select id="gametype">
+    <option value="catch">Лови слова (картинки падают)</option>
+    <option value="runner">Бегун (выбор из двух ворот)</option>
+  </select></label></p>
   <input id="title" placeholder="Название игры" maxlength="60">
   <p><label>Картинки: <input id="files" type="file" accept="image/*" multiple></label></p>
   <button id="add-text">+ Добавить только текст</button>
   <p><label>Игра <select id="finite"><option value="">бесконечная</option><option value="1">конечная (только заданное количество)</option></select></label></p>
+  <div id="rows"></div>
   <div id="endings" hidden>
     <h3>Итоги в конце игры</h3>
     <div id="results"></div>
     <button id="add-result">+ Добавить итог</button>
   </div>
-  <div id="rows"></div>
   <p><label>Подсказка при голосовой игре<br><input id="listen" maxlength="60" value="Слушаю, называйте картинки!"></label></p>
   <details>
     <summary>Расширенные настройки</summary>
     <p><label>Управление <select id="mode"><option value="mouse">мышь</option><option value="voice">голос</option></select></label></p>
-    <p><label>Распознавание голоса <select id="exact"><option value="">быстрое (распознаёт браузер)</option><option value="1">медленнее (Vosk)</option></select></label></p>
+    <p id="exact-row" hidden><label>Распознавание голоса <select id="exact"><option value="">быстрое (распознаёт браузер)</option><option value="1">медленнее (Vosk)</option></select></label></p>
     <p><label>Скорость падения <select id="speed"><option value="70">медленно</option><option value="120" selected>средне</option><option value="180">быстро</option></select></label></p>
     <p><label>Размер картинок <select id="picsize"><option value="1">обычный</option><option value="1.3">крупный</option><option value="1.6">очень крупный</option></select></label></p>
     <p><label>Размер текста <select id="textsize"><option value="1">обычный</option><option value="1.3">крупный</option><option value="1.6">очень крупный</option></select></label></p>
+    <p><label>Цвет текста <select id="textcolor"><option value="#ffffff">белый</option><option value="#000000">чёрный</option><option value="#e02020">красный</option></select></label></p>
+    <p><label>Обводка текста <select id="stroke"><option value="#000000">чёрная</option><option value="#ffffff">белая</option><option value="#e02020">красная</option><option value="">без обводки</option></select></label></p>
     <p><label>Свой фон <input id="bg" type="file" accept="image/*"></label></p>
     <p><label>Персонаж: обычный <input id="hero1" type="file" accept="image/*"></label></p>
     <p><label>Персонаж: ловит <input id="hero2" type="file" accept="image/*"></label></p>
